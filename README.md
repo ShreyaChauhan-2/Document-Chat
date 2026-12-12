@@ -6,7 +6,8 @@ cp server/.env.example server/.env   # then edit server/.env: set JWT_SECRET and
 npm install
 npm run dev                          # web http://localhost:3000, API :4000
 ```
-Needs Node 22+. `JWT_SECRET` is any long random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`); `LLM_API_KEY` is a free key from console.groq.com/keys. The server refuses to start without the key and says why. If deployed, expose only the Next app, not port 4000 (rate limiting trusts the proxy's forwarded IP). The first upload downloads a ~25 MB local embedding model (cached afterwards).
+Needs Node 22+. 
+`JWT_SECRET` is any long random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`); `LLM_API_KEY` is a free key from console.groq.com/keys. The server refuses to start without the key and says why. If deployed, expose only the Next app, not port 4000 (rate limiting trusts the proxy's forwarded IP). The first upload downloads a ~25 MB local embedding model (cached afterwards).
 
 ## How it works
 1. **Auth**: email + bcrypt password, JWT in an httpOnly cookie. Next proxies `/api/*` to Express, so the cookie is same-origin.
