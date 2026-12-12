@@ -1,0 +1,1 @@
+module.exports = { content: ['./app/**/*.tsx'], theme: { extend: { colors: { paper: '#F5F6F2', ink: '#1C2430', rule: '#D9DDD3', mark: '#1F5F5B', flag: '#9A3B2E' }, fontFamily: { sans: ['Charter', 'Georgia', 'serif'], ui: ['system-ui', 'sans-serif'] } } } }
