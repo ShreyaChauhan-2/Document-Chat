@@ -53,7 +53,7 @@ The web app proxies `/api/*` to the API, so the login cookie stays on one domain
 1. Table-heavy PDFs: retrieval can find the right page but extraction may scramble the numbers. A cited quote can be verbatim yet misleading out of its table context.
 2. Verbatim-quote checking proves a quote exists, not that it supports the claim. A human still reads the quote.
 3. **Privacy of free tiers**: document text goes to Google (embeddings) and question plus excerpts to Groq. Google's free tier says it may use submitted content to improve its products. Users must be told, and a real product would use paid tiers or self-hosted models.
-4. The relevance floor (`MIN_SCORE`, default 0.5) is a guess for Gemini embeddings and needs tuning on a real evaluation set. The server logs each question's top score to help. Too low costs LLM calls (the quote check still protects answers); too high refuses answerable questions.
+4. The relevance floor (`MIN_SCORE`, default 0.5) is a guess for Gemini embeddings and needs tuning on a real evaluation set. The server logs each question's top score to help. Too low costs LLM calls (the quote check still protects answers); too high refuses answerable questions. Top scores for relevant passages were seen just under 0.5, so the deployed API sets `MIN_SCORE=0.35`.
 5. Neon free tier sleeps when idle, so the first request after a pause is slow. Long uploads depend on the function time limit and Gemini rate limits.
 
 ## AI setup
