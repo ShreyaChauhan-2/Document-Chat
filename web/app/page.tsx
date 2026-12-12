@@ -29,7 +29,7 @@ function Auth({ onIn }: { onIn: (e: string) => void }) {
   }
   return (
     <main className="mx-auto max-w-sm px-6 pt-28">
-      <h1 className="text-4xl font-bold">Docchat</h1>
+      <h1 className="text-4xl font-bold">Document Chat</h1>
       <p className="mt-3 text-lg">Upload your documents. Ask in plain language. Every answer shows the exact passage it came from.</p>
       <form onSubmit={submit} className="mt-8 space-y-3 font-ui">
         <input className="w-full border border-rule bg-white px-3 py-2" type="email" required placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
@@ -46,6 +46,7 @@ function Auth({ onIn }: { onIn: (e: string) => void }) {
 function App({ email, onOut }: { email: string; onOut: () => void }) {
   const [docs, setDocs] = useState<Doc[]>([]); const [msgs, setMsgs] = useState<Msg[]>([])
   const [q, setQ] = useState(''); const [busy, setBusy] = useState(false); const [status, setStatus] = useState('')
+  const [similar, setSimilar] = useState<{ id: string; name: string }[]>([])
   const fileRef = useRef<HTMLInputElement>(null); const end = useRef<HTMLDivElement>(null)
   const load = () => api('docs').then(setDocs).catch(() => onOut())
   useEffect(() => { load() }, [])
@@ -56,13 +57,14 @@ function App({ email, onOut }: { email: string; onOut: () => void }) {
     const fd = new FormData(); fd.append('file', f); setStatus(`Reading ${f.name}…`)
     try {
       const d = await api('docs', { method: 'POST', body: fd })
-      setStatus(`${d.name} added (${d.pages} pages). Any older copy with the same name was replaced.`)
-    } catch (x: any) { setStatus(x.message) }
+      setStatus(`${d.name} added (${d.pages} pages).${d.replaced ? ' The older copy with the same name was replaced.' : ''}`)
+      setSimilar(d.similar)
+    } catch (x: any) { setStatus(x.message); setSimilar([]) }
     if (fileRef.current) fileRef.current.value = ''; load()
   }
   const del = async (d: Doc) => {
     if (!confirm(`Permanently delete ${d.name} and everything extracted from it?`)) return
-    await api('docs/' + d.id, { method: 'DELETE' }); load()
+    await api('docs/' + d.id, { method: 'DELETE' }); setSimilar(s => s.filter(x => x.id !== d.id)); load()
   }
   const ask = async (e: React.FormEvent) => {
     e.preventDefault(); const question = q.trim(); if (!question || busy) return
@@ -77,7 +79,7 @@ function App({ email, onOut }: { email: string; onOut: () => void }) {
   return (
     <div className="mx-auto grid min-h-screen max-w-6xl gap-10 px-6 py-8 md:grid-cols-[18rem_1fr]">
       <aside className="font-ui">
-        <div className="flex items-baseline justify-between"><span className="text-xl font-bold font-sans">Docchat</span>
+        <div className="flex items-baseline justify-between"><span className="text-xl font-bold font-sans">Document Chat</span>
           <button className="text-sm underline" onClick={async () => { await api('logout', { method: 'POST' }); onOut() }}>Sign out</button></div>
         <p className="truncate text-sm text-ink/60">{email}</p>
         <label className="mt-6 block cursor-pointer border border-dashed border-mark px-3 py-5 text-center text-sm text-mark hover:bg-white">
@@ -85,6 +87,9 @@ function App({ email, onOut }: { email: string; onOut: () => void }) {
           <input ref={fileRef} type="file" accept=".pdf,.txt,.md" className="sr-only" onChange={e => up(e.target.files?.[0])} />
         </label>
         {status && <p role="status" className="mt-2 text-sm">{status}</p>}
+        {similar.map(s => (
+          <p key={s.id} role="alert" className="mt-2 border-l-4 border-flag pl-2 text-sm">You also have <b>{s.name}</b>, which looks like another version of this file. Answers may use both.{' '}
+            <button className="underline" onClick={() => del({ id: s.id, name: s.name, pages: 0, chunks: 0 })}>Delete it</button></p>))}
         <ul className="mt-6 divide-y divide-rule border-y border-rule">
           {docs.length === 0 && <li className="py-3 text-sm text-ink/60">No documents yet. Add one to start asking questions.</li>}
           {docs.map(d => (

@@ -9,13 +9,15 @@ import rateLimit from 'express-rate-limit'
 import { extractText, getDocumentProxy } from 'unpdf'
 import { pipeline } from '@xenova/transformers'
 
-const SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex') // random => sessions reset on restart
-if (!process.env.JWT_SECRET) console.warn('JWT_SECRET not set: using a random one for this run')
+// Blank values and placeholder text ("add your key here") count as unset, so defaults still apply.
+const env = (k: string) => { const v = process.env[k]?.trim().replace(/^["']|["']$/g, ''); return v && !/\s/.test(v) ? v : undefined }
+const SECRET = env('JWT_SECRET') ?? crypto.randomBytes(32).toString('hex') // random => sessions reset on restart
+if (!env('JWT_SECRET')) console.warn('JWT_SECRET not set: using a random one for this run')
 // Any OpenAI-compatible chat API works. Default: Groq's free tier.
-const LLM_BASE = process.env.LLM_BASE_URL || 'https://api.groq.com/openai/v1'
-const LLM_KEY = process.env.LLM_API_KEY || ''
-const MODEL = process.env.LLM_MODEL || 'llama-3.3-70b-versatile'
-if (!LLM_KEY) console.warn('LLM_API_KEY not set: chat will fail until you add one to server/.env')
+const LLM_BASE = env('LLM_BASE_URL') ?? 'https://api.groq.com/openai/v1'
+const LLM_KEY = env('LLM_API_KEY')
+const MODEL = env('LLM_MODEL') ?? 'llama-3.3-70b-versatile'
+if (!LLM_KEY) { console.error('\nLLM_API_KEY is missing. Run: cp server/.env.example server/.env  and fill it in.\n'); process.exit(1) }
 const MIN_SCORE = 0.3 // below this, we refuse without calling the LLM
 const TOP_K = 6
 
@@ -42,21 +44,28 @@ const dot = (a: Float32Array, b: Float32Array) => { let s = 0; for (let i = 0; i
 
 // ---- chunking: per page (so citations have page numbers), split on lines so table rows stay intact
 function chunkPage(text: string, size = 900, overlap = 150): string[] {
-  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l.trim())
-  const out: string[] = []; let cur = ''
+  const split = (l: string) => { const o: string[] = []; while (l.length > size) { let i = l.lastIndexOf(' ', size); if (i < size / 2) i = size; o.push(l.slice(0, i)); l = l.slice(i).trimStart() } o.push(l); return o }
+  const lines = text.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).flatMap(split)
+  const out: string[] = []; let cur: string[] = []; let len = 0
   for (const l of lines) {
-    if (cur && cur.length + l.length > size) { out.push(cur); cur = cur.slice(-overlap) }
-    cur += (cur ? '\n' : '') + l
+    if (cur.length && len + l.length > size) {
+      out.push(cur.join('\n'))
+      const keep: string[] = []; let k = 0 // overlap = whole trailing lines, so a row is never cut in half
+      for (let i = cur.length - 1; i >= 0 && k + cur[i].length <= overlap; i--) { keep.unshift(cur[i]); k += cur[i].length + 1 }
+      cur = keep; len = k
+    }
+    cur.push(l); len += l.length + 1
   }
-  if (cur.trim()) out.push(cur)
+  if (cur.length) out.push(cur.join('\n'))
   return out
 }
 
 const app = express()
+app.set('trust proxy', 1) // Express sits behind the Next.js proxy: use the real client IP, not the proxy's
 app.use(express.json({ limit: '50kb' })); app.use(cookieParser())
 const wrap = (fn: (req: any, res: Response) => Promise<any>) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next)
 const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30 })
-const chatLimiter = rateLimit({ windowMs: 60_000, limit: 20 })
+const chatLimiter = rateLimit({ windowMs: 60_000, limit: 20, keyGenerator: (req: any) => req.uid }) // per signed-in user, not shared
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } })
 
 function setSession(res: Response, id: string) {
@@ -105,6 +114,10 @@ app.post('/api/docs', auth, upload.single('file'), wrap(async (req, res) => {
   if (rows.length > 3000) return res.status(413).json({ error: 'Document too large (max ~3000 chunks).' })
   const embs = [] as Float32Array[]
   for (const r of rows) embs.push(await embed(r.text))
+  const replaced = !!db.prepare('SELECT 1 FROM docs WHERE user_id=? AND name=?').get(req.uid, name)
+  const stem = (n: string) => n.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[_\-.()\d]/g, ' ').replace(/\b(v|ver|version|rev|final|copy|new|latest|updated|old|draft)\b/g, ' ').replace(/[^a-z]/g, '')
+  const similar = (db.prepare('SELECT id,name FROM docs WHERE user_id=? AND name<>?').all(req.uid, name) as { id: string; name: string }[])
+    .filter(d => stem(d.name) && stem(d.name) === stem(name)) // e.g. contract.pdf vs contract_v2.pdf: tell the user, let them decide
   const id = crypto.randomUUID()
   const tx = db.transaction(() => {
     db.prepare('DELETE FROM docs WHERE user_id=? AND name=?').run(req.uid, name) // old version + its chunks gone
@@ -112,11 +125,13 @@ app.post('/api/docs', auth, upload.single('file'), wrap(async (req, res) => {
     const ins = db.prepare('INSERT INTO chunks (doc_id,user_id,page,text,emb) VALUES (?,?,?,?,?)')
     rows.forEach((r, i) => ins.run(id, req.uid, r.page, r.text, toBuf(embs[i])))
   })
-  tx(); res.json({ id, name, pages: pages.length, chunks: rows.length })
+  tx(); db.pragma('wal_checkpoint(TRUNCATE)') // fold deleted text out of the -wal file
+  res.json({ id, name, pages: pages.length, chunks: rows.length, replaced, similar })
 }))
 
 app.delete('/api/docs/:id', auth, (req: any, res) => {
   const r = db.prepare('DELETE FROM docs WHERE id=? AND user_id=?').run(req.params.id, req.uid) // chunks cascade
+  db.pragma('wal_checkpoint(TRUNCATE)') // deleted text must not linger in the -wal file
   res.json({ deleted: r.changes })
 })
 
