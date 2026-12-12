@@ -6,7 +6,7 @@ cp server/.env.example server/.env   # then fill in server/.env (see below)
 npm install
 npm run dev                          # web http://localhost:3000, API :4000
 ```
-Needs Node 22+ and three free accounts:
+Needs Node 22+ and three free accounts: 
 - **Neon** (console.neon.tech): create a project, copy the *pooled* connection string into `DATABASE_URL`. Tables and the pgvector extension are created automatically on first request.
 - **Groq** (console.groq.com/keys): `LLM_API_KEY`, used to write answers.
 - **Google AI Studio** (aistudio.google.com/apikey): `EMBED_API_KEY`, used only to embed text.
@@ -17,7 +17,7 @@ The server refuses to start, and says which value is missing, if a required one 
 ## Deploy on Vercel (two projects, one repo)
 1. Push the repo to GitHub.
 2. **API:** Vercel > New Project > this repo > Root Directory `server`. Add env vars `JWT_SECRET`, `LLM_API_KEY`, `DATABASE_URL`, `EMBED_API_KEY` (optionally `LLM_MODEL`, `MIN_SCORE`). Deploy, and copy its URL.
-3. **Web:** a second project from the same repo, Root Directory `web`, env var `API_URL=https://<your-api-project>.vercel.app` (exactly `API_URL`, not `NEXT_PUBLIC_API_URL`; set it *before* deploying; it is read at build time). Deploy and open this URL.
+3. **Web:** a second project from the same repo, Root Directory `web`, env var `API_URL=https://<your-api-project>.vercel.app` (exactly `API_URL`, not `NEXT_PUBLIC_API_URL`, no trailing slash or `/api`; set it *before* deploying; it is read at build time). Deploy and open this URL.
 4. If the API returns a Vercel login page, turn off Deployment Protection for the API project.
 
 The web app proxies `/api/*` to the API, so the login cookie stays on one domain.
