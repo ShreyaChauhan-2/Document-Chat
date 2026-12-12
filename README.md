@@ -44,4 +44,4 @@ Needs Node 22+. `JWT_SECRET` is any long random string (`node -e "console.log(re
 See `CLAUDE.md` (rules given to the assistant) and `AI_WRONG.md` (where the AI was wrong and how it was caught).
 
 ## Demo video
-TODO: 
+TODO: https://drive.google.com/file/d/1OB1ecbu7UTxVMXnU8pbw8ruslYKtf8QU/view?usp=sharing
