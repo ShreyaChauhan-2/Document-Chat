@@ -20,7 +20,7 @@ const DATABASE_URL = env('DATABASE_URL')
 const EMBED_KEY = env('EMBED_API_KEY')
 const missing = [['LLM_API_KEY', LLM_KEY], ['DATABASE_URL', DATABASE_URL], ['EMBED_API_KEY', EMBED_KEY]].filter(([, v]) => !v).map(([k]) => k)
 if (missing.length) { console.error(`\nMissing: ${missing.join(', ')}. Copy server/.env.example to server/.env (or set them in Vercel) and fill them in.\n`); process.exit(1) }
-const MIN_SCORE = Number(env('MIN_SCORE') ?? 0.5) // below this similarity we refuse without calling the LLM. Tune it: the server logs each question's top score
+const MIN_SCORE = Number(env('MIN_SCORE') ?? 0.35) // below this similarity we refuse without calling the LLM. Tune it: the server logs each question's top score
 const TOP_K = 6
 
 // ---- Postgres on Neon (+ pgvector). Use Neon's pooled connection string; works locally and on Vercel.
